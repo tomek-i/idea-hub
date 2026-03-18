@@ -30,8 +30,14 @@ export function ProjectColumn({
     if (newProjectName.trim()) {
       projectActions.addProject({
         name: newProjectName.trim(),
+        group: 'General',
+        ideaType: 'project',
         description: '',
         notes: '',
+        lyrics: null,
+        aiPrompt: null,
+        soundDescription: null,
+        songScratchpad: null,
         private: false,
       });
       setNewProjectName('');

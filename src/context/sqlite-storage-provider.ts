@@ -1,8 +1,14 @@
 'use client';
 
 import {
+  addProjectAudioLinkAction,
+  addProjectSongVersionAction,
+  addProjectSongVersionAudioAction,
   addProjectAction,
   addTodoAction,
+  deleteProjectAudioLinkAction,
+  deleteProjectSongVersionAction,
+  deleteProjectSongVersionAudioAction,
   deleteProjectAction,
   deleteTodoAction,
   getAllProjectsAction,
@@ -12,11 +18,19 @@ import {
   updateProjectStatusAction,
   updateTodoAction,
   uploadProjectImageAction,
+  updateProjectAudioLinkAction,
+  updateProjectSongVersionAction,
   updateProjectImageCaptionAction,
   deleteProjectImageAction,
-  getProjectImagesAction,
 } from '@/app/actions/project-actions';
-import type { Project, ProjectStatus, Todo } from '@/lib/types';
+import type {
+  Project,
+  ProjectAudioLink,
+  ProjectSongVersion,
+  ProjectSongVersionAudio,
+  ProjectStatus,
+  Todo,
+} from '@/lib/types';
 import type { StorageProvider } from './storage-provider';
 
 export class SqliteStorageProvider implements StorageProvider {
@@ -25,7 +39,18 @@ export class SqliteStorageProvider implements StorageProvider {
   }
 
   async addProject(
-    newProject: Omit<Project, 'id' | 'todos' | 'githubUrl' | 'status'>
+    newProject: Omit<
+      Project,
+      | 'id'
+      | 'todos'
+      | 'githubUrl'
+      | 'publishedUrl'
+      | 'status'
+      | 'archiveNotes'
+      | 'images'
+      | 'audioLinks'
+      | 'songVersions'
+    >
   ): Promise<Project> {
     return addProjectAction(newProject);
   }
@@ -69,7 +94,7 @@ export class SqliteStorageProvider implements StorageProvider {
   async getProject(projectId: string): Promise<Project> {
     // Get all projects and find the one we need
     const allProjects = await getAllProjectsAction();
-    const project = allProjects.find(p => p.id === projectId);
+    const project = allProjects.find((p) => p.id === projectId);
     if (!project) {
       throw new Error(`Project with id ${projectId} not found`);
     }
@@ -86,5 +111,64 @@ export class SqliteStorageProvider implements StorageProvider {
 
   async deleteProjectImage(imageId: string): Promise<void> {
     await deleteProjectImageAction(imageId);
+  }
+
+  async addProjectAudioLink(
+    projectId: string,
+    data: { url: string; label?: string | null }
+  ): Promise<ProjectAudioLink> {
+    return addProjectAudioLinkAction(projectId, data);
+  }
+
+  async updateProjectAudioLink(
+    audioLinkId: string,
+    data: { url?: string; label?: string | null }
+  ): Promise<void> {
+    await updateProjectAudioLinkAction(audioLinkId, data);
+  }
+
+  async deleteProjectAudioLink(audioLinkId: string): Promise<void> {
+    await deleteProjectAudioLinkAction(audioLinkId);
+  }
+
+  async addProjectSongVersion(
+    projectId: string,
+    data: {
+      versionLabel: string;
+      aiPrompt: string;
+      generatedLyrics?: string | null;
+      beatDescription?: string | null;
+      beatUrl?: string | null;
+    }
+  ): Promise<ProjectSongVersion> {
+    return addProjectSongVersionAction(projectId, data);
+  }
+
+  async updateProjectSongVersion(
+    songVersionId: string,
+    data: {
+      versionLabel?: string;
+      aiPrompt?: string;
+      generatedLyrics?: string | null;
+      beatDescription?: string | null;
+      beatUrl?: string | null;
+    }
+  ): Promise<void> {
+    await updateProjectSongVersionAction(songVersionId, data);
+  }
+
+  async deleteProjectSongVersion(songVersionId: string): Promise<void> {
+    await deleteProjectSongVersionAction(songVersionId);
+  }
+
+  async addProjectSongVersionAudio(
+    songVersionId: string,
+    data: { url: string; label?: string | null; assetType?: 'version' | 'stem' | 'reference' }
+  ): Promise<ProjectSongVersionAudio> {
+    return addProjectSongVersionAudioAction(songVersionId, data);
+  }
+
+  async deleteProjectSongVersionAudio(songVersionAudioId: string): Promise<void> {
+    await deleteProjectSongVersionAudioAction(songVersionAudioId);
   }
 }

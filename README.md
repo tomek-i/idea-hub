@@ -24,8 +24,15 @@
 ## Features
 
 - Collect and manage new project ideas
+- Organize ideas with groups/categories (e.g., Music, Product, Writing)
+- Classify idea types (project, song, AI prompt, sound description)
 - Draft, refine, and archive ideas
 - Add detailed notes to each project
+- Store lyrics/verses, reusable prompts, and sound descriptions
+- Track song idea iterations (v1/v2/...) with prompt, generated lyrics, and beat metadata
+- Keep a dedicated song scratchpad for verses and lyric fragments
+- Link multiple audio files per song version, including alternate takes and labeled stems
+- Attach external audio references via links
 - Mark projects as related
 - Link projects to GitHub repositories
 - Organize projects visually on a board

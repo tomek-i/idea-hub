@@ -16,8 +16,14 @@ datasource db {
 model Project {
   id           String            @id @default(uuid())
   name         String
+  group        String            @default("General")
+  ideaType     IdeaType          @default(project)
   description  String
   notes        String
+  lyrics       String?
+  aiPrompt     String?
+  soundDescription String?
+  songScratchpad String?
   todos        Todo[]
   githubUrl    String? // nullable
   publishedUrl String? // nullable - URL for deployed/published project
@@ -27,6 +33,8 @@ model Project {
   relatedTo    ProjectRelation[] @relation("ProjectTo")
   private      Boolean           @default(false) // true = private, false = public
   images       ProjectImage[]
+  audioLinks   ProjectAudioLink[]
+  songVersions ProjectSongVersion[]
 }
 
 model Todo {
@@ -54,6 +62,47 @@ model ProjectImage {
   @@index([projectId])
 }
 
+model ProjectAudioLink {
+  id        String   @id @default(uuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  url       String
+  label     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([projectId])
+}
+
+model ProjectSongVersion {
+  id              String   @id @default(uuid())
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versionLabel    String
+  aiPrompt        String
+  generatedLyrics String?
+  beatDescription String?
+  beatUrl         String?
+  audioFiles      ProjectSongVersionAudio[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([projectId])
+}
+
+model ProjectSongVersionAudio {
+  id            String               @id @default(uuid())
+  songVersionId String
+  songVersion   ProjectSongVersion   @relation(fields: [songVersionId], references: [id], onDelete: Cascade)
+  url           String
+  label         String?
+  assetType     SongVersionAudioType @default(version)
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@index([songVersionId])
+}
+
 model ProjectRelation {
   id        String   @id @default(uuid())
   fromId    String
@@ -71,4 +120,17 @@ enum ProjectStatus {
   draft
   refined
   archived
+}
+
+enum IdeaType {
+  project
+  song
+  ai_prompt
+  sound_description
+}
+
+enum SongVersionAudioType {
+  version
+  stem
+  reference
 }

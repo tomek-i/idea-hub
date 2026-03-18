@@ -44,8 +44,14 @@ export function IdeaGeneratorDialog({ children }: { children: React.ReactNode })
   const handleAddIdeaAsProject = (idea: string) => {
     addProject({
       name: idea,
+      group: 'General',
+      ideaType: 'project',
       description: `Generated from keywords: "${keywords}"`,
       notes: '',
+      lyrics: null,
+      aiPrompt: null,
+      soundDescription: null,
+      songScratchpad: null,
       private: false,
     });
     toast.success(`"${idea}" has been added to your drafts.`);

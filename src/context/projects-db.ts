@@ -7,17 +7,33 @@ export async function getAllProjects(includeRelated = false) {
       include: {
         todos: true,
         images: true,
+        audioLinks: true,
+        songVersions: {
+          include: { audioFiles: true },
+        },
         relatedTo: {
           include: {
             to: {
-              include: { todos: true, images: true },
+              include: {
+                todos: true,
+                images: true,
+                audioLinks: true,
+                songVersions: { include: { audioFiles: true } },
+              },
             },
           },
         },
       },
     });
   }
-  return prisma.project.findMany({ include: { todos: true, images: true } });
+  return prisma.project.findMany({
+    include: {
+      todos: true,
+      images: true,
+      audioLinks: true,
+      songVersions: { include: { audioFiles: true } },
+    },
+  });
 }
 
 export async function getRelatedProjects(projectId: string) {
@@ -25,7 +41,12 @@ export async function getRelatedProjects(projectId: string) {
     where: { fromId: projectId },
     include: {
       to: {
-        include: { todos: true, images: true },
+        include: {
+          todos: true,
+          images: true,
+          audioLinks: true,
+          songVersions: { include: { audioFiles: true } },
+        },
       },
     },
   });
@@ -57,8 +78,14 @@ export async function removeProjectRelation(fromId: string, toId: string) {
 
 export async function addProject(data: {
   name: string;
+  group: string;
+  ideaType: 'project' | 'song' | 'ai_prompt' | 'sound_description';
   description: string;
   notes: string;
+  lyrics?: string | null;
+  aiPrompt?: string | null;
+  soundDescription?: string | null;
+  songScratchpad?: string | null;
   private?: boolean;
 }) {
   return prisma.project.create({
@@ -75,8 +102,14 @@ export async function updateProject(
   id: string,
   data: Partial<{
     name: string;
+    group: string;
+    ideaType: 'project' | 'song' | 'ai_prompt' | 'sound_description';
     description: string;
     notes: string;
+    lyrics: string | null;
+    aiPrompt: string | null;
+    soundDescription: string | null;
+    songScratchpad: string | null;
     status: ProjectStatus;
     githubUrl: string;
     publishedUrl: string;
@@ -134,13 +167,38 @@ export async function purgeAllProjects() {
 interface ImportProject {
   id: string;
   name: string;
+  group?: string;
+  ideaType?: 'project' | 'song' | 'ai_prompt' | 'sound_description';
   description: string;
   notes: string;
+  lyrics?: string | null;
+  aiPrompt?: string | null;
+  soundDescription?: string | null;
+  songScratchpad?: string | null;
   githubUrl: string | null;
   publishedUrl: string | null;
   status: ProjectStatus;
   archiveNotes: string | null;
   private: boolean;
+  audioLinks?: Array<{
+    id: string;
+    url: string;
+    label: string | null;
+  }>;
+  songVersions?: Array<{
+    id: string;
+    versionLabel: string;
+    aiPrompt: string;
+    generatedLyrics?: string | null;
+    beatDescription?: string | null;
+    beatUrl?: string | null;
+    audioFiles?: Array<{
+      id: string;
+      url: string;
+      label?: string | null;
+      assetType?: 'version' | 'stem' | 'reference';
+    }>;
+  }>;
   todos?: Array<{
     id: string;
     text: string;
@@ -159,8 +217,14 @@ export async function importProjects(projects: ImportProject[]) {
       data: {
         id: projectData.id,
         name: projectData.name,
+        group: projectData.group ?? 'General',
+        ideaType: projectData.ideaType ?? 'project',
         description: projectData.description,
         notes: projectData.notes,
+        lyrics: projectData.lyrics ?? null,
+        aiPrompt: projectData.aiPrompt ?? null,
+        soundDescription: projectData.soundDescription ?? null,
+        songScratchpad: projectData.songScratchpad ?? null,
         githubUrl: projectData.githubUrl,
         publishedUrl: projectData.publishedUrl,
         status: projectData.status,
@@ -179,6 +243,45 @@ export async function importProjects(projects: ImportProject[]) {
           projectId: createdProject.id,
         })),
       });
+    }
+
+    if (project.audioLinks && project.audioLinks.length > 0) {
+      await prisma.projectAudioLink.createMany({
+        data: project.audioLinks.map((audioLink) => ({
+          id: audioLink.id,
+          url: audioLink.url,
+          label: audioLink.label,
+          projectId: createdProject.id,
+        })),
+      });
+    }
+
+    if (project.songVersions && project.songVersions.length > 0) {
+      for (const songVersion of project.songVersions) {
+        const createdSongVersion = await prisma.projectSongVersion.create({
+          data: {
+            id: songVersion.id,
+            versionLabel: songVersion.versionLabel,
+            aiPrompt: songVersion.aiPrompt,
+            generatedLyrics: songVersion.generatedLyrics ?? null,
+            beatDescription: songVersion.beatDescription ?? null,
+            beatUrl: songVersion.beatUrl ?? null,
+            projectId: createdProject.id,
+          },
+        });
+
+        if (songVersion.audioFiles && songVersion.audioFiles.length > 0) {
+          await prisma.projectSongVersionAudio.createMany({
+            data: songVersion.audioFiles.map((audioFile) => ({
+              id: audioFile.id,
+              url: audioFile.url,
+              label: audioFile.label ?? null,
+              assetType: audioFile.assetType ?? 'version',
+              songVersionId: createdSongVersion.id,
+            })),
+          });
+        }
+      }
     }
   }
 }
@@ -227,5 +330,116 @@ export async function getProjectImages(projectId: string) {
   return prisma.projectImage.findMany({
     where: { projectId },
     orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function addProjectAudioLink(
+  projectId: string,
+  data: {
+    url: string;
+    label?: string | null;
+  }
+) {
+  return prisma.projectAudioLink.create({
+    data: {
+      projectId,
+      ...data,
+    },
+  });
+}
+
+export async function updateProjectAudioLink(
+  audioLinkId: string,
+  data: {
+    url?: string;
+    label?: string | null;
+  }
+) {
+  return prisma.projectAudioLink.update({
+    where: { id: audioLinkId },
+    data,
+  });
+}
+
+export async function deleteProjectAudioLink(audioLinkId: string) {
+  return prisma.projectAudioLink.delete({
+    where: { id: audioLinkId },
+  });
+}
+
+export async function getProjectAudioLinks(projectId: string) {
+  return prisma.projectAudioLink.findMany({
+    where: { projectId },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function addProjectSongVersion(
+  projectId: string,
+  data: {
+    versionLabel: string;
+    aiPrompt: string;
+    generatedLyrics?: string | null;
+    beatDescription?: string | null;
+    beatUrl?: string | null;
+  }
+) {
+  return prisma.projectSongVersion.create({
+    data: {
+      projectId,
+      ...data,
+    },
+  });
+}
+
+export async function updateProjectSongVersion(
+  songVersionId: string,
+  data: {
+    versionLabel?: string;
+    aiPrompt?: string;
+    generatedLyrics?: string | null;
+    beatDescription?: string | null;
+    beatUrl?: string | null;
+  }
+) {
+  return prisma.projectSongVersion.update({
+    where: { id: songVersionId },
+    data,
+  });
+}
+
+export async function deleteProjectSongVersion(songVersionId: string) {
+  return prisma.projectSongVersion.delete({
+    where: { id: songVersionId },
+  });
+}
+
+export async function getProjectSongVersions(projectId: string) {
+  return prisma.projectSongVersion.findMany({
+    where: { projectId },
+    include: { audioFiles: true },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function addProjectSongVersionAudio(
+  songVersionId: string,
+  data: {
+    url: string;
+    label?: string | null;
+    assetType?: 'version' | 'stem' | 'reference';
+  }
+) {
+  return prisma.projectSongVersionAudio.create({
+    data: {
+      songVersionId,
+      ...data,
+    },
+  });
+}
+
+export async function deleteProjectSongVersionAudio(songVersionAudioId: string) {
+  return prisma.projectSongVersionAudio.delete({
+    where: { id: songVersionAudioId },
   });
 }

@@ -1,4 +1,13 @@
-import { Archive, ArrowRight, ExternalLink, Github, ListTodo, Trash2, Image as ImageIcon } from 'lucide-react';
+import {
+  Archive,
+  ArrowRight,
+  ExternalLink,
+  Github,
+  Image as ImageIcon,
+  Link2,
+  ListTodo,
+  Trash2,
+} from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import type React from 'react';
@@ -82,6 +91,14 @@ export function ProjectCard({ project, onSelectProject, projectActions }: Projec
           <CardDescription className="pt-2 whitespace-pre-wrap wrap-break-word">
             {project.description || 'No description provided.'}
           </CardDescription>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="rounded border px-2 py-0.5 text-xs text-muted-foreground">
+              Group: {project.group}
+            </span>
+            <span className="rounded border px-2 py-0.5 text-xs text-muted-foreground">
+              Type: {project.ideaType.replace('_', ' ')}
+            </span>
+          </div>
           {project.status === 'archived' && project.archiveNotes && (
             <div className="mt-3 pt-3 border-t border-border/50">
               <div className="flex items-start gap-2">
@@ -107,6 +124,12 @@ export function ProjectCard({ project, onSelectProject, projectActions }: Projec
             <div className="flex items-center gap-1 text-muted-foreground">
               <ImageIcon className="w-4 h-4" />
               <span>{project.images.length}</span>
+            </div>
+          )}
+          {project.audioLinks && project.audioLinks.length > 0 && (
+            <div className="flex items-center gap-1 text-muted-foreground">
+              <Link2 className="w-4 h-4" />
+              <span>{project.audioLinks.length}</span>
             </div>
           )}
           {project.githubUrl && (

@@ -1,38 +1,92 @@
 'use server';
 
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import {
   addProject as dbAddProject,
-  addProjectRelation as dbAddProjectRelation,
-  addTodo as dbAddTodo,
+  addProjectAudioLink as dbAddProjectAudioLink,
   addProjectImage as dbAddProjectImage,
+  addProjectRelation as dbAddProjectRelation,
+  addProjectSongVersion as dbAddProjectSongVersion,
+  addProjectSongVersionAudio as dbAddProjectSongVersionAudio,
+  addTodo as dbAddTodo,
   deleteProject as dbDeleteProject,
-  deleteTodo as dbDeleteTodo,
+  deleteProjectAudioLink as dbDeleteProjectAudioLink,
   deleteProjectImage as dbDeleteProjectImage,
+  deleteProjectSongVersion as dbDeleteProjectSongVersion,
+  deleteProjectSongVersionAudio as dbDeleteProjectSongVersionAudio,
+  deleteTodo as dbDeleteTodo,
+  getProjectAudioLinks as dbGetProjectAudioLinks,
+  getProjectImages as dbGetProjectImages,
+  getProjectSongVersions as dbGetProjectSongVersions,
   getRelatedProjects as dbGetRelatedProjects,
   importProjects as dbImportProjects,
   purgeAllProjects as dbPurgeAllProjects,
   removeProjectRelation as dbRemoveProjectRelation,
   updateProject as dbUpdateProject,
-  updateTodo as dbUpdateTodo,
+  updateProjectAudioLink as dbUpdateProjectAudioLink,
   updateProjectImage as dbUpdateProjectImage,
-  getProjectImages as dbGetProjectImages,
+  updateProjectSongVersion as dbUpdateProjectSongVersion,
+  updateTodo as dbUpdateTodo,
   getAllProjects,
 } from '@/context/projects-db';
-import type { Project, ProjectStatus, Todo, ProjectImage } from '@/lib/types';
+import type {
+  Project,
+  ProjectAudioLink,
+  ProjectImage,
+  ProjectSongVersion,
+  ProjectSongVersionAudio,
+  ProjectStatus,
+  Todo,
+} from '@/lib/types';
 
-export async function getAllProjectsAction(): Promise<Project[]> {
-  const dbProjects = await getAllProjects();
-  // Convert database format to app format
-  return dbProjects.map((p) => ({
+type DbProject = Awaited<ReturnType<typeof getAllProjects>>[number];
+
+function mapDbProject(p: DbProject): Project {
+  return {
     id: p.id,
     name: p.name,
+    group: p.group,
+    ideaType: p.ideaType,
     description: p.description,
     notes: p.notes,
+    lyrics: p.lyrics,
+    aiPrompt: p.aiPrompt,
+    soundDescription: p.soundDescription,
+    songScratchpad: p.songScratchpad,
     githubUrl: p.githubUrl,
     publishedUrl: p.publishedUrl,
     status: p.status as ProjectStatus,
     archiveNotes: p.archiveNotes,
     private: p.private ?? false,
+    audioLinks: p.audioLinks.map((audioLink) => ({
+      id: audioLink.id,
+      projectId: audioLink.projectId,
+      url: audioLink.url,
+      label: audioLink.label,
+      createdAt: audioLink.createdAt,
+      updatedAt: audioLink.updatedAt,
+    })),
+    songVersions: p.songVersions.map((songVersion) => ({
+      id: songVersion.id,
+      projectId: songVersion.projectId,
+      versionLabel: songVersion.versionLabel,
+      aiPrompt: songVersion.aiPrompt,
+      generatedLyrics: songVersion.generatedLyrics,
+      beatDescription: songVersion.beatDescription,
+      beatUrl: songVersion.beatUrl,
+      audioFiles: songVersion.audioFiles.map((audioFile) => ({
+        id: audioFile.id,
+        songVersionId: audioFile.songVersionId,
+        url: audioFile.url,
+        label: audioFile.label,
+        assetType: audioFile.assetType,
+        createdAt: audioFile.createdAt,
+        updatedAt: audioFile.updatedAt,
+      })),
+      createdAt: songVersion.createdAt,
+      updatedAt: songVersion.updatedAt,
+    })),
     images: p.images.map((img) => ({
       id: img.id,
       projectId: img.projectId,
@@ -51,37 +105,60 @@ export async function getAllProjectsAction(): Promise<Project[]> {
       text: t.text,
       completed: t.completed,
     })),
-  }));
+  };
+}
+
+export async function getAllProjectsAction(): Promise<Project[]> {
+  const dbProjects = await getAllProjects();
+  return dbProjects.map(mapDbProject);
 }
 
 export async function addProjectAction(
-  newProject: Omit<Project, 'id' | 'todos' | 'githubUrl' | 'publishedUrl' | 'status' | 'archiveNotes' | 'images'>
+  newProject: Omit<
+    Project,
+    | 'id'
+    | 'todos'
+    | 'githubUrl'
+    | 'publishedUrl'
+    | 'status'
+    | 'archiveNotes'
+    | 'images'
+    | 'audioLinks'
+    | 'songVersions'
+  >
 ): Promise<Project> {
   const dbProject = await dbAddProject({
     name: newProject.name,
+    group: newProject.group,
+    ideaType: newProject.ideaType,
     description: newProject.description,
     notes: newProject.notes,
+    lyrics: newProject.lyrics,
+    aiPrompt: newProject.aiPrompt,
+    soundDescription: newProject.soundDescription,
+    songScratchpad: newProject.songScratchpad,
+    private: newProject.private,
   });
-  return {
-    id: dbProject.id,
-    name: dbProject.name,
-    description: dbProject.description,
-    notes: dbProject.notes,
-    githubUrl: dbProject.githubUrl,
-    publishedUrl: dbProject.publishedUrl,
-    status: dbProject.status as ProjectStatus,
-    archiveNotes: dbProject.archiveNotes,
-    private: dbProject.private ?? false,
-    images: [],
+  return mapDbProject({
+    ...dbProject,
     todos: [],
-  };
+    images: [],
+    audioLinks: [],
+    songVersions: [],
+  } as DbProject);
 }
 
 export async function updateProjectAction(updatedProject: Project): Promise<Project> {
   await dbUpdateProject(updatedProject.id, {
     name: updatedProject.name,
+    group: updatedProject.group,
+    ideaType: updatedProject.ideaType,
     description: updatedProject.description,
     notes: updatedProject.notes,
+    lyrics: updatedProject.lyrics,
+    aiPrompt: updatedProject.aiPrompt,
+    soundDescription: updatedProject.soundDescription,
+    songScratchpad: updatedProject.songScratchpad,
     status: updatedProject.status,
     githubUrl: updatedProject.githubUrl || undefined,
     publishedUrl: updatedProject.publishedUrl || undefined,
@@ -93,35 +170,7 @@ export async function updateProjectAction(updatedProject: Project): Promise<Proj
   if (!fullProject) {
     throw new Error(`Project with id ${updatedProject.id} not found`);
   }
-  return {
-    id: fullProject.id,
-    name: fullProject.name,
-    description: fullProject.description,
-    notes: fullProject.notes,
-    githubUrl: fullProject.githubUrl,
-    publishedUrl: fullProject.publishedUrl,
-    status: fullProject.status as ProjectStatus,
-    archiveNotes: fullProject.archiveNotes,
-    private: fullProject.private ?? false,
-    images: fullProject.images.map((img) => ({
-      id: img.id,
-      projectId: img.projectId,
-      url: img.url,
-      caption: img.caption,
-      alt: img.alt,
-      width: img.width,
-      height: img.height,
-      fileSize: img.fileSize,
-      mimeType: img.mimeType,
-      createdAt: img.createdAt,
-      updatedAt: img.updatedAt,
-    })),
-    todos: fullProject.todos.map((t) => ({
-      id: t.id,
-      text: t.text,
-      completed: t.completed,
-    })),
-  };
+  return mapDbProject(fullProject);
 }
 
 export async function deleteProjectAction(projectId: string): Promise<void> {
@@ -143,35 +192,7 @@ export async function updateProjectStatusAction(
   if (!fullProject) {
     throw new Error(`Project with id ${projectId} not found`);
   }
-  return {
-    id: fullProject.id,
-    name: fullProject.name,
-    description: fullProject.description,
-    notes: fullProject.notes,
-    githubUrl: fullProject.githubUrl,
-    publishedUrl: fullProject.publishedUrl,
-    status: fullProject.status as ProjectStatus,
-    archiveNotes: fullProject.archiveNotes,
-    private: fullProject.private ?? false,
-    images: fullProject.images.map((img) => ({
-      id: img.id,
-      projectId: img.projectId,
-      url: img.url,
-      caption: img.caption,
-      alt: img.alt,
-      width: img.width,
-      height: img.height,
-      fileSize: img.fileSize,
-      mimeType: img.mimeType,
-      createdAt: img.createdAt,
-      updatedAt: img.updatedAt,
-    })),
-    todos: fullProject.todos.map((t) => ({
-      id: t.id,
-      text: t.text,
-      completed: t.completed,
-    })),
-  };
+  return mapDbProject(fullProject);
 }
 
 export async function addTodoAction(projectId: string, todoText: string): Promise<Todo> {
@@ -205,35 +226,7 @@ export async function importProjectsAction(projects: Project[]): Promise<void> {
 
 export async function getRelatedProjectsAction(projectId: string): Promise<Project[]> {
   const dbProjects = await dbGetRelatedProjects(projectId);
-  return dbProjects.map((p) => ({
-    id: p.id,
-    name: p.name,
-    description: p.description,
-    notes: p.notes,
-    githubUrl: p.githubUrl,
-    publishedUrl: p.publishedUrl,
-    status: p.status as ProjectStatus,
-    archiveNotes: p.archiveNotes,
-    private: p.private ?? false,
-    images: p.images.map((img) => ({
-      id: img.id,
-      projectId: img.projectId,
-      url: img.url,
-      caption: img.caption,
-      alt: img.alt,
-      width: img.width,
-      height: img.height,
-      fileSize: img.fileSize,
-      mimeType: img.mimeType,
-      createdAt: img.createdAt,
-      updatedAt: img.updatedAt,
-    })),
-    todos: p.todos.map((t) => ({
-      id: t.id,
-      text: t.text,
-      completed: t.completed,
-    })),
-  }));
+  return dbProjects.map((project) => mapDbProject(project as DbProject));
 }
 
 export async function addProjectRelationAction(fromId: string, toId: string): Promise<void> {
@@ -270,13 +263,9 @@ export async function uploadProjectImageAction(
   const filename = `${projectId}-${timestamp}-${file.name}`;
   const filepath = `uploads/${filename}`;
 
-  // Save file to public/uploads directory
-  const fs = require('fs').promises;
-  const path = require('path');
-  
   try {
-    await fs.writeFile(path.join(process.cwd(), 'public', filepath), buffer);
-  } catch (error) {
+    await writeFile(path.join(process.cwd(), 'public', filepath), buffer);
+  } catch (_error) {
     throw new Error('Failed to save file');
   }
 
@@ -323,7 +312,7 @@ export async function deleteProjectImageAction(imageId: string): Promise<void> {
     // For now, we'll just delete from database
     // In production, you'd want to delete the file from storage too
     await dbDeleteProjectImage(imageId);
-  } catch (error) {
+  } catch (_error) {
     throw new Error('Failed to delete image');
   }
 }
@@ -342,5 +331,133 @@ export async function getProjectImagesAction(projectId: string): Promise<Project
     mimeType: img.mimeType,
     createdAt: img.createdAt,
     updatedAt: img.updatedAt,
+  }));
+}
+
+export async function addProjectAudioLinkAction(
+  projectId: string,
+  data: { url: string; label?: string | null }
+): Promise<ProjectAudioLink> {
+  const dbAudioLink = await dbAddProjectAudioLink(projectId, data);
+  return {
+    id: dbAudioLink.id,
+    projectId: dbAudioLink.projectId,
+    url: dbAudioLink.url,
+    label: dbAudioLink.label,
+    createdAt: dbAudioLink.createdAt,
+    updatedAt: dbAudioLink.updatedAt,
+  };
+}
+
+export async function addProjectSongVersionAction(
+  projectId: string,
+  data: {
+    versionLabel: string;
+    aiPrompt: string;
+    generatedLyrics?: string | null;
+    beatDescription?: string | null;
+    beatUrl?: string | null;
+  }
+): Promise<ProjectSongVersion> {
+  const dbSongVersion = await dbAddProjectSongVersion(projectId, data);
+  return {
+    id: dbSongVersion.id,
+    projectId: dbSongVersion.projectId,
+    versionLabel: dbSongVersion.versionLabel,
+    aiPrompt: dbSongVersion.aiPrompt,
+    generatedLyrics: dbSongVersion.generatedLyrics,
+    beatDescription: dbSongVersion.beatDescription,
+    beatUrl: dbSongVersion.beatUrl,
+    audioFiles: [],
+    createdAt: dbSongVersion.createdAt,
+    updatedAt: dbSongVersion.updatedAt,
+  };
+}
+
+export async function updateProjectSongVersionAction(
+  songVersionId: string,
+  data: {
+    versionLabel?: string;
+    aiPrompt?: string;
+    generatedLyrics?: string | null;
+    beatDescription?: string | null;
+    beatUrl?: string | null;
+  }
+): Promise<void> {
+  await dbUpdateProjectSongVersion(songVersionId, data);
+}
+
+export async function deleteProjectSongVersionAction(songVersionId: string): Promise<void> {
+  await dbDeleteProjectSongVersion(songVersionId);
+}
+
+export async function getProjectSongVersionsAction(
+  projectId: string
+): Promise<ProjectSongVersion[]> {
+  const dbSongVersions = await dbGetProjectSongVersions(projectId);
+  return dbSongVersions.map((songVersion) => ({
+    id: songVersion.id,
+    projectId: songVersion.projectId,
+    versionLabel: songVersion.versionLabel,
+    aiPrompt: songVersion.aiPrompt,
+    generatedLyrics: songVersion.generatedLyrics,
+    beatDescription: songVersion.beatDescription,
+    beatUrl: songVersion.beatUrl,
+    audioFiles: songVersion.audioFiles.map((audioFile) => ({
+      id: audioFile.id,
+      songVersionId: audioFile.songVersionId,
+      url: audioFile.url,
+      label: audioFile.label,
+      assetType: audioFile.assetType,
+      createdAt: audioFile.createdAt,
+      updatedAt: audioFile.updatedAt,
+    })),
+    createdAt: songVersion.createdAt,
+    updatedAt: songVersion.updatedAt,
+  }));
+}
+
+export async function addProjectSongVersionAudioAction(
+  songVersionId: string,
+  data: { url: string; label?: string | null; assetType?: 'version' | 'stem' | 'reference' }
+): Promise<ProjectSongVersionAudio> {
+  const dbAudioFile = await dbAddProjectSongVersionAudio(songVersionId, data);
+  return {
+    id: dbAudioFile.id,
+    songVersionId: dbAudioFile.songVersionId,
+    url: dbAudioFile.url,
+    label: dbAudioFile.label,
+    assetType: dbAudioFile.assetType,
+    createdAt: dbAudioFile.createdAt,
+    updatedAt: dbAudioFile.updatedAt,
+  };
+}
+
+export async function deleteProjectSongVersionAudioAction(
+  songVersionAudioId: string
+): Promise<void> {
+  await dbDeleteProjectSongVersionAudio(songVersionAudioId);
+}
+
+export async function updateProjectAudioLinkAction(
+  audioLinkId: string,
+  data: { url?: string; label?: string | null }
+): Promise<void> {
+  await dbUpdateProjectAudioLink(audioLinkId, data);
+}
+
+export async function deleteProjectAudioLinkAction(audioLinkId: string): Promise<void> {
+  await dbDeleteProjectAudioLink(audioLinkId);
+}
+
+export async function getProjectAudioLinksAction(projectId: string): Promise<ProjectAudioLink[]> {
+  const dbAudioLinks = await dbGetProjectAudioLinks(projectId);
+  return dbAudioLinks.map((audioLink) => ({
+    id: audioLink.id,
+    projectId: audioLink.projectId,
+    url: audioLink.url,
+    label: audioLink.label,
+    createdAt: audioLink.createdAt,
+    updatedAt: audioLink.updatedAt,
   }));
 }
